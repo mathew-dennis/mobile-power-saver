@@ -324,3 +324,110 @@ wifi_set_powersave (WiFi     *self,
 
     nlmsg_free(msg);
 }
+
+static int
+wowlan_get_handler (struct nl_msg *msg,
+                    void          *arg)
+{
+    gboolean *magic_packet = arg;
+    struct nlattr *tb_msg[NL80211_ATTR_MAX + 1];
+    struct nlattr *tb_trig[MAX_NL80211_WOWLAN_TRIG + 1];
+    struct genlmsghdr *gnlh = nlmsg_data (nlmsg_hdr (msg));
+
+    nla_parse (
+        tb_msg,
+        NL80211_ATTR_MAX,
+        genlmsg_attrdata (gnlh, 0),
+        genlmsg_attrlen (gnlh, 0),
+        NULL
+    );
+
+    /* No triggers attribute means WoWLAN is disabled */
+    if (tb_msg[NL80211_ATTR_WOWLAN_TRIGGERS] == NULL)
+        return NL_SKIP;
+
+    nla_parse_nested (
+        tb_trig,
+        MAX_NL80211_WOWLAN_TRIG,
+        tb_msg[NL80211_ATTR_WOWLAN_TRIGGERS],
+        NULL
+    );
+    *magic_packet = tb_trig[NL80211_WOWLAN_TRIG_MAGIC_PKT] != NULL;
+
+    return NL_SKIP;
+}
+
+/**
+ * wifi_ensure_wowlan:
+ *
+ * Check that magic packet WoWLAN is enabled, enable it if not.
+ * NetworkManager clears it on each connection, so this must be checked
+ * right before each suspend.
+ *
+ * @param #WiFi
+ *
+ * Returns: TRUE if WoWLAN is enabled (or there is no WiFi interface)
+ */
+gboolean
+wifi_ensure_wowlan (WiFi *self)
+{
+    struct nl_sock *socket;
+    struct nl_msg *msg;
+    struct nlattr *triggers;
+    gboolean magic_packet = FALSE;
+    gint err;
+
+    g_return_val_if_fail (self->priv->socket != NULL, FALSE);
+
+    if (self->priv->ifindex == -1)
+        init_wifi_interfaces (self);
+
+    if (self->priv->ifindex == -1) {
+        g_message ("WoWLAN: no WiFi interface");
+        return TRUE;
+    }
+
+    /* Own socket: replies of wifi_set_powersave() are never read */
+    socket = nl_socket_alloc ();
+    g_return_val_if_fail (socket != NULL, FALSE);
+
+    if (genl_connect (socket)) {
+        nl_socket_free (socket);
+        return FALSE;
+    }
+
+    nl_socket_modify_cb (
+        socket, NL_CB_VALID, NL_CB_CUSTOM, wowlan_get_handler, &magic_packet
+    );
+
+    msg = nl80211_alloc_msg (self, NL80211_CMD_GET_WOWLAN);
+    err = nl_send_sync (socket, msg);
+
+    if (err < 0) {
+        g_warning ("WoWLAN: can't get state: %s", nl_geterror (err));
+        nl_socket_free (socket);
+        return FALSE;
+    }
+
+    if (magic_packet) {
+        g_message ("WoWLAN: already enabled");
+        nl_socket_free (socket);
+        return TRUE;
+    }
+
+    msg = nl80211_alloc_msg (self, NL80211_CMD_SET_WOWLAN);
+    triggers = nla_nest_start (msg, NL80211_ATTR_WOWLAN_TRIGGERS);
+    nla_put_flag (msg, NL80211_WOWLAN_TRIG_MAGIC_PKT);
+    nla_nest_end (msg, triggers);
+    err = nl_send_sync (socket, msg);
+
+    nl_socket_free (socket);
+
+    if (err < 0) {
+        g_warning ("WoWLAN: can't enable: %s", nl_geterror (err));
+        return FALSE;
+    }
+
+    g_message ("WoWLAN: enabled");
+    return TRUE;
+}

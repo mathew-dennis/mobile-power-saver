@@ -103,6 +103,45 @@ modem_mm_reset_powersave (Modem *self)
     modem_mm_set_powersave (self, FALSE);
 }
 
+static gboolean
+modem_mm_has_call (Modem *self)
+{
+    ModemMM *this = MODEM_MM (self);
+    MMModem *modem;
+
+    GFOREACH (this->priv->modems, modem) {
+        MMObject *object = MM_OBJECT (g_dbus_interface_get_object (
+            G_DBUS_INTERFACE (modem)
+        ));
+        MMModemVoice *voice = NULL;
+        g_autoptr (GError) error = NULL;
+        GList *calls, *l;
+        gboolean found = FALSE;
+
+        if (object != NULL)
+            voice = mm_object_peek_modem_voice (object);
+        if (voice == NULL)
+            continue;
+
+        calls = mm_modem_voice_list_calls_sync (voice, NULL, &error);
+        if (error != NULL) {
+            g_warning ("Can't list calls: %s", error->message);
+            continue;
+        }
+
+        /* MM keeps terminated calls until they are deleted */
+        for (l = calls; l != NULL; l = l->next) {
+            if (mm_call_get_state (MM_CALL (l->data)) != MM_CALL_STATE_TERMINATED)
+                found = TRUE;
+        }
+        g_list_free_full (calls, g_object_unref);
+
+        if (found)
+            return TRUE;
+    }
+    return FALSE;
+}
+
 static void
 on_state_changed (MMModem *modem,
                   MMModemState old_state,
@@ -214,6 +253,7 @@ modem_mm_class_init (ModemMMClass *klass)
     modem_class = MODEM_CLASS (klass);
     modem_class->apply_powersave = modem_mm_apply_powersave;
     modem_class->reset_powersave = modem_mm_reset_powersave;
+    modem_class->has_call = modem_mm_has_call;
 }
 
 static void

@@ -15,6 +15,7 @@
 #include "kernel_settings.h"
 #include "logind.h"
 #include "manager.h"
+#include "suspend.h"
 
 #ifdef WIFI_ENABLED
 #include "wifi.h"
@@ -35,6 +36,7 @@ struct _ManagerPrivate {
 #endif
 
     gboolean screen_off_power_saving;
+    gboolean screen_on;
 
     GList *suspend_system_services;
     GList *suspend_bluetooth_services;
@@ -55,6 +57,8 @@ on_screen_state_changed (Logind logind,
                          gpointer user_data)
 {
     Manager *self = MANAGER (user_data);
+
+    self->priv->screen_on = screen_on;
 
     if (self->priv->screen_off_power_saving) {
         bus_screen_state_changed (bus_get_default (), screen_on);
@@ -124,6 +128,15 @@ on_bus_setting_changed (Bus      *bus,
                 self->priv->services,
                 self->priv->suspend_system_services
             );
+        }
+    } else if (g_strcmp0 (setting, "suspend") == 0) {
+        /* Value is the RTC wake interval in seconds */
+        if (!self->priv->screen_on) {
+#ifdef WIFI_ENABLED
+            request_sleep (self->priv->wifi, g_variant_get_uint32 (inner_value));
+#else
+            request_sleep (NULL, g_variant_get_uint32 (inner_value));
+#endif
         }
     } else if (g_strcmp0 (setting, "suspend-system-bluetooth-services") == 0) {
         g_list_free_full (
@@ -230,6 +243,7 @@ manager_init (Manager *self)
 #endif
 
     self->priv->screen_off_power_saving = FALSE;
+    self->priv->screen_on = TRUE;
     self->priv->radio_power_saving = FALSE;
 
     self->priv->suspend_system_services = NULL;

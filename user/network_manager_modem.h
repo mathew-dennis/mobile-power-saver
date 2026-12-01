@@ -53,6 +53,7 @@ GObject*        network_manager_modem_new              (void);
 void            network_manager_modem_start_monitoring (NetworkManagerModem *self);
 void            network_manager_modem_stop_monitoring  (NetworkManagerModem *self);
 gboolean        network_manager_modem_data_used        (NetworkManagerModem *self);
+gboolean        network_manager_modem_wifi_used        (NetworkManagerModem *self);
 G_END_DECLS
 
 #endif

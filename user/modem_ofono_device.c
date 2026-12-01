@@ -537,3 +537,43 @@ modem_ofono_device_apply_powersave (ModemOfonoDevice *self,
 
     apply_powersave (self, powersave);
 }
+
+/**
+ * modem_ofono_device_has_call:
+ *
+ * Check if a voice call is in progress on this device
+ *
+ * @param #ModemOfonoDevice
+ *
+ * Returns: TRUE if a voice call exists
+ */
+gboolean
+modem_ofono_device_has_call (ModemOfonoDevice *self)
+{
+    g_autoptr (GVariant) value = NULL;
+    g_autoptr (GVariant) calls = NULL;
+    g_autoptr (GError) error = NULL;
+
+    if (self->priv->modem_ofono_voice_call_manager_proxy == NULL)
+        return FALSE;
+
+    value = g_dbus_proxy_call_sync (
+        self->priv->modem_ofono_voice_call_manager_proxy,
+        "GetCalls",
+        NULL,
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        NULL,
+        &error
+    );
+
+    if (error != NULL) {
+        g_warning ("Can't get calls: %s", error->message);
+        return FALSE;
+    }
+
+    /* (a(oa{sv})): oFono removes calls once disconnected */
+    calls = g_variant_get_child_value (value, 0);
+
+    return g_variant_n_children (calls) > 0;
+}

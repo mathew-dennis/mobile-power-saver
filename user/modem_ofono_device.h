@@ -49,6 +49,7 @@ GObject*        modem_ofono_device_new             (const char      *path);
 const char*    modem_ofono_device_get_path         (ModemOfonoDevice *self);
 void            modem_ofono_device_apply_powersave (ModemOfonoDevice *self,
                                                     gboolean          powersave);
+gboolean        modem_ofono_device_has_call        (ModemOfonoDevice *self);
 G_END_DECLS
 
 #endif

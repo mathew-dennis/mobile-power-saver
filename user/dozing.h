@@ -49,6 +49,7 @@ GObject*        dozing_new                 (void);
 Dozing         *dozing_get_default         (void);
 void            dozing_start               (Dozing  *dozing);
 void            dozing_stop                (Dozing  *dozing);
+void            dozing_resumed             (Dozing  *dozing);
 G_END_DECLS
 
 #endif

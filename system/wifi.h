@@ -46,6 +46,7 @@ GType           wifi_get_type      (void) G_GNUC_CONST;
 GObject*        wifi_new           (void);
 void            wifi_set_powersave (WiFi     *wifi,
                                     gboolean  powersave);
+gboolean        wifi_ensure_wowlan (WiFi     *wifi);
 
 G_END_DECLS
 

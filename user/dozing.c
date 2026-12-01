@@ -56,6 +56,7 @@ struct _DozingPrivate {
     guint timeout_id;
 
     gboolean radio_power_saving;
+    gboolean suspend_requested;
 
     guint modem_timeout_id;
 };
@@ -162,6 +163,8 @@ freeze_apps (Dozing *self)
     Bus *bus = bus_get_default ();
     const char *app;
     gboolean data_used;
+    gboolean wifi_used;
+    gboolean call_active;
     gboolean apps_active = FALSE;
 
     network_manager_modem_stop_monitoring (
@@ -170,6 +173,10 @@ freeze_apps (Dozing *self)
     data_used = network_manager_modem_data_used (
         self->priv->network_manager_modem
     );
+    wifi_used = network_manager_modem_wifi_used (
+        self->priv->network_manager_modem
+    );
+    call_active = modem_has_call (self->priv->modem);
 
     if (self->priv->apps != NULL) {
         g_message("Freezing apps");
@@ -191,7 +198,7 @@ freeze_apps (Dozing *self)
                        g_variant_new ("b", TRUE));
     }
 
-    if (data_used) {
+    if (data_used || call_active) {
         g_message ("Active modem: Keep data alive");
     } else {
         powersave_modem (self, TRUE);
@@ -205,6 +212,14 @@ freeze_apps (Dozing *self)
         (GSourceFunc) unfreeze_apps,
         self
     );
+
+    /* Nothing playing, no call and no modem/WiFi data: deep sleep */
+    if (!apps_active && !data_used && !wifi_used && !call_active) {
+        self->priv->suspend_requested = TRUE;
+        bus_set_value (bus,
+                       "suspend",
+                       g_variant_new ("u", get_sleep (self)));
+    }
 
     return FALSE;
 }
@@ -346,6 +361,7 @@ dozing_init (Dozing *self)
         settings_get_default()
     );
 
+    self->priv->suspend_requested = FALSE;
     self->priv->timeout_id = 0;
     self->priv->modem_timeout_id = 0;
 
@@ -440,6 +456,7 @@ dozing_stop (Dozing  *self)
     const char *app;
 
     g_clear_handle_id (&self->priv->timeout_id, g_source_remove);
+    self->priv->suspend_requested = FALSE;
 
     powersave_modem (self, FALSE);
 
@@ -454,4 +471,24 @@ dozing_stop (Dozing  *self)
 
     g_list_free_full (self->priv->apps, g_free);
     self->priv->apps = NULL;
+}
+
+/**
+ * dozing_resumed:
+ *
+ * System resumed from a requested suspend. GLib timers use
+ * CLOCK_MONOTONIC which doesn't tick while suspended: end the sleep
+ * phase now instead of waiting for the timer.
+ *
+ * @param #Dozing
+ */
+void
+dozing_resumed (Dozing *self)
+{
+    if (!self->priv->suspend_requested)
+        return;
+
+    self->priv->suspend_requested = FALSE;
+    g_clear_handle_id (&self->priv->timeout_id, g_source_remove);
+    unfreeze_apps (self);
 }

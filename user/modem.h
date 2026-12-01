@@ -49,6 +49,7 @@ struct _ModemClass {
     GObjectClass parent_class;
     void (*apply_powersave) (Modem *self);
     void (*reset_powersave) (Modem *self);
+    gboolean (*has_call) (Modem *self);
 };
 
 GType           modem_get_type        (void) G_GNUC_CONST;
@@ -58,6 +59,7 @@ gboolean        modem_set_powersave   (Modem          *self,
                                        gboolean        powersave,
                                        ModemPowersave  modem_powersave);
 ModemPowersave  modem_get_powersave   (Modem          *self);
+gboolean        modem_has_call        (Modem          *self);
 
 G_END_DECLS
 

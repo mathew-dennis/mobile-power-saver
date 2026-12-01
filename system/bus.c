@@ -310,3 +310,17 @@ bus_screen_state_changed (Bus      *self,
         NULL
     );
 }
+
+void
+bus_resumed (Bus *self)
+{
+    g_dbus_connection_emit_signal (
+        self->priv->adishatz_connection,
+        NULL,
+        ADISHATZ_DBUS_PATH,
+        ADISHATZ_DBUS_NAME,
+        "Resumed",
+        NULL,
+        NULL
+    );
+}

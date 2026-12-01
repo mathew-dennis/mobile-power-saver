@@ -121,6 +121,19 @@ modem_ofono_reset_powersave (Modem *self)
     }
 }
 
+static gboolean
+modem_ofono_has_call (Modem *self)
+{
+    ModemOfono *this = MODEM_OFONO (self);
+    ModemOfonoDevice *device;
+
+    GFOREACH (this->priv->modems, device) {
+        if (modem_ofono_device_has_call (device))
+            return TRUE;
+    }
+    return FALSE;
+}
+
 static void
 modem_ofono_dispose (GObject *modem_ofono)
 {
@@ -154,6 +167,7 @@ modem_ofono_class_init (ModemOfonoClass *klass)
     modem_class = MODEM_CLASS (klass);
     modem_class->apply_powersave = modem_ofono_apply_powersave;
     modem_class->reset_powersave = modem_ofono_reset_powersave;
+    modem_class->has_call = modem_ofono_has_call;
 }
 
 static void

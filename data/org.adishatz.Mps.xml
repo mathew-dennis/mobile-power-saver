@@ -42,5 +42,14 @@
       <signal name='StopDozing'>
       </signal>
 
+    <!--
+        Resumed:
+
+        Signal emitted after a suspend requested with Set("suspend", u)
+        has resumed.
+      -->
+      <signal name='Resumed'>
+      </signal>
+
    </interface>
 </node>

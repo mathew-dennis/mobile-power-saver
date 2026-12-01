@@ -160,3 +160,23 @@ modem_get_powersave (Modem *self)
     return self->priv->modem_powersave;
 
 }
+
+/**
+ * modem_has_call:
+ *
+ * Check if a voice call is in progress
+ *
+ * @param #Modem
+ *
+ * Returns: TRUE if a voice call exists
+ */
+gboolean
+modem_has_call (Modem *self)
+{
+    ModemClass *klass = MODEM_GET_CLASS (self);
+
+    if (klass->has_call == NULL)
+        return FALSE;
+
+    return klass->has_call (self);
+}
