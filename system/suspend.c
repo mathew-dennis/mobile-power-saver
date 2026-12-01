@@ -161,6 +161,7 @@ is_charging (void)
 static gboolean
 prepare_usb (void)
 {
+    g_autofree char *initial_status = NULL;
     guint i;
 
     saved_usb_dir = find_usb_controller ();
@@ -177,6 +178,14 @@ prepare_usb (void)
         g_clear_pointer (&saved_usb_dir, g_free);
         g_clear_pointer (&saved_usb_mode, g_free);
         return FALSE;
+    }
+
+    initial_status = usb_read ("power/runtime_status");
+    if (g_strcmp0 (initial_status, "suspended") == 0) {
+        g_message ("Suspend: USB already suspended");
+        g_clear_pointer (&saved_usb_dir, g_free);
+        g_clear_pointer (&saved_usb_mode, g_free);
+        return TRUE;
     }
 
     saved_usb_udc = read_value (USB_GADGET_UDC);
