@@ -136,17 +136,23 @@ is_charging (void)
         g_autofree char *type_file = g_build_filename (
             POWER_SUPPLY_DIR, name, "type", NULL
         );
-        g_autofree char *online_file = g_build_filename (
+        g_autofree char *online_file = NULL;
+        g_autofree char *type = read_value (type_file);
+        g_autofree char *online = NULL;
+
+        /* Other supplies (battery, fuelgauge) have no "online" property */
+        if (type == NULL ||
+            !(g_str_has_prefix (type, "USB") ||
+              g_str_has_prefix (type, "Wireless") ||
+              g_strcmp0 (type, "Mains") == 0))
+            continue;
+
+        online_file = g_build_filename (
             POWER_SUPPLY_DIR, name, "online", NULL
         );
-        g_autofree char *type = read_value (type_file);
-        g_autofree char *online = read_value (online_file);
+        online = read_value (online_file);
 
-        if (type != NULL &&
-            (g_str_has_prefix (type, "USB") ||
-             g_str_has_prefix (type, "Wireless") ||
-             g_strcmp0 (type, "Mains") == 0) &&
-            g_strcmp0 (online, "1") == 0)
+        if (g_strcmp0 (online, "1") == 0)
             return TRUE;
     }
     return FALSE;
