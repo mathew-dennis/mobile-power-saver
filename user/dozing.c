@@ -24,6 +24,8 @@
 #include "../common/utils.h"
 
 #define DOZING_PRE_SLEEP          10
+#define DOZING_RESUME_MARGIN      15
+#define DOZING_RESUSPEND_DELAY    3
 #define DOZING_LIGHT_SLEEP        300
 #define DOZING_LIGHT_MAINTENANCE  20
 #define DOZING_MEDIUM_SLEEP       600
@@ -57,6 +59,8 @@ struct _DozingPrivate {
 
     gboolean radio_power_saving;
     gboolean suspend_requested;
+    guint resuspend_id;
+    guint resuspend_seconds;
 
     guint modem_timeout_id;
 };
@@ -229,6 +233,9 @@ unfreeze_apps (Dozing *self)
 {
     const char *app;
 
+    self->priv->suspend_requested = FALSE;
+    g_clear_handle_id (&self->priv->resuspend_id, g_source_remove);
+
     powersave_modem (self, FALSE);
 
     unfreeze_services (self);
@@ -362,6 +369,7 @@ dozing_init (Dozing *self)
     );
 
     self->priv->suspend_requested = FALSE;
+    self->priv->resuspend_id = 0;
     self->priv->timeout_id = 0;
     self->priv->modem_timeout_id = 0;
 
@@ -456,6 +464,7 @@ dozing_stop (Dozing  *self)
     const char *app;
 
     g_clear_handle_id (&self->priv->timeout_id, g_source_remove);
+    g_clear_handle_id (&self->priv->resuspend_id, g_source_remove);
     self->priv->suspend_requested = FALSE;
 
     powersave_modem (self, FALSE);
@@ -473,22 +482,57 @@ dozing_stop (Dozing  *self)
     self->priv->apps = NULL;
 }
 
+static gboolean
+resuspend (Dozing *self)
+{
+    self->priv->resuspend_id = 0;
+
+    /* Woken by a call: stay awake, suspending would drop it */
+    if (modem_has_call (self->priv->modem)) {
+        g_message ("Call in progress: stop dozing");
+        dozing_stop (self);
+        return FALSE;
+    }
+
+    bus_set_value (bus_get_default (),
+                   "suspend",
+                   g_variant_new ("u", self->priv->resuspend_seconds));
+
+    return FALSE;
+}
+
 /**
  * dozing_resumed:
  *
  * System resumed from a requested suspend. GLib timers use
- * CLOCK_MONOTONIC which doesn't tick while suspended: end the sleep
- * phase now instead of waiting for the timer.
+ * CLOCK_MONOTONIC which doesn't tick while suspended.
+ * If the RTC fired, end the sleep phase now. If something else woke
+ * the system, keep sleeping for the remaining time.
  *
  * @param #Dozing
+ * @param remaining: seconds left until the requested wake time
  */
 void
-dozing_resumed (Dozing *self)
+dozing_resumed (Dozing *self,
+                guint   remaining)
 {
     if (!self->priv->suspend_requested)
         return;
 
-    self->priv->suspend_requested = FALSE;
     g_clear_handle_id (&self->priv->timeout_id, g_source_remove);
+    g_clear_handle_id (&self->priv->resuspend_id, g_source_remove);
+
+    if (remaining > DOZING_RESUME_MARGIN) {
+        g_message ("Woken early, %u seconds left", remaining);
+        self->priv->timeout_id = g_timeout_add_seconds (
+            remaining, (GSourceFunc) unfreeze_apps, self
+        );
+        self->priv->resuspend_seconds = remaining - DOZING_RESUSPEND_DELAY;
+        self->priv->resuspend_id = g_timeout_add_seconds (
+            DOZING_RESUSPEND_DELAY, (GSourceFunc) resuspend, self
+        );
+        return;
+    }
+
     unfreeze_apps (self);
 }

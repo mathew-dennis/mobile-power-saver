@@ -46,9 +46,11 @@
         Resumed:
 
         Signal emitted after a suspend requested with Set("suspend", u)
-        has resumed.
+        has resumed. remaining is the number of seconds left until the
+        requested wake time (0 if the RTC alarm fired).
       -->
       <signal name='Resumed'>
+        <arg type='u' name='remaining'/>
       </signal>
 
    </interface>

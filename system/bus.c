@@ -312,7 +312,8 @@ bus_screen_state_changed (Bus      *self,
 }
 
 void
-bus_resumed (Bus *self)
+bus_resumed (Bus   *self,
+             guint  remaining)
 {
     g_dbus_connection_emit_signal (
         self->priv->adishatz_connection,
@@ -320,7 +321,7 @@ bus_resumed (Bus *self)
         ADISHATZ_DBUS_PATH,
         ADISHATZ_DBUS_NAME,
         "Resumed",
-        NULL,
+        g_variant_new ("(u)", remaining),
         NULL
     );
 }
