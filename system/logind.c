@@ -63,7 +63,7 @@ on_logind_proxy_properties (GDBusProxy  *proxy,
     }
 }
 
-static void
+static gboolean
 connect_logind (Logind *self)
 {
     g_autoptr (GDBusProxy) properties = NULL;
@@ -107,6 +107,10 @@ connect_logind (Logind *self)
     g_variant_get (value, "(v)", &inner_value);
     g_variant_get(inner_value, "(&s&o)", &session_id, &session_path);
 
+    /* No active session yet (boot): try again later */
+    if (g_strcmp0 (session_path, "/") == 0)
+        return G_SOURCE_CONTINUE;
+
     g_warning("Logind session path: %s", session_path);
 
     self->priv->logind_proxy = g_dbus_proxy_new_for_bus_sync (
@@ -129,6 +133,8 @@ connect_logind (Logind *self)
         G_CALLBACK (on_logind_proxy_properties),
         self
     );
+
+    return G_SOURCE_REMOVE;
 }
 
 static void
@@ -173,7 +179,8 @@ logind_init (Logind *self)
 {
     self->priv = logind_get_instance_private (self);
 
-    connect_logind (self);
+    if (connect_logind (self) == G_SOURCE_CONTINUE)
+        g_timeout_add_seconds (1, (GSourceFunc) connect_logind, self);
 }
 
 /**
