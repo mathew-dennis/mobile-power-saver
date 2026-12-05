@@ -259,6 +259,7 @@ static gboolean
 do_sleep (gpointer user_data)
 {
     gboolean slept = FALSE;
+    gint64 start = 0;
     gint64 wake_time = 0;
     gint64 remaining = 0;
 
@@ -273,12 +274,20 @@ do_sleep (gpointer user_data)
 
     if (prepare_wifi (sleep_wifi) && prepare_usb () && arm_rtc (sleep_seconds)) {
         g_message ("Suspend: sleeping for %u seconds", sleep_seconds);
-        wake_time = rtc_now () + sleep_seconds;
+        start = rtc_now ();
+        wake_time = start + sleep_seconds;
         /* Blocks until resume, fails if the kernel aborted the suspend */
         slept = write_to_file (POWER_STATE_FILE, "mem");
         /* Woken by something else than the RTC (modem, power key...) */
         remaining = wake_time - rtc_now ();
-        g_message ("Suspend: %s", slept ? "resumed" : "aborted");
+        if (slept)
+            g_message ("Suspend: resumed after %" G_GINT64_FORMAT
+                       " s of %u s requested, %s",
+                       rtc_now () - start,
+                       sleep_seconds,
+                       remaining > 0 ? "woken early" : "on time");
+        else
+            g_message ("Suspend: aborted");
     }
 
     write_to_file (RTC_WAKEALARM_FILE, "0");
